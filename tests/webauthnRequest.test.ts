@@ -95,6 +95,51 @@ describe('validateAssertionAsk', () => {
     expect(ask.requiresVerification).toBe(true);
   });
 
+  it('has no embedding page unless the browser named one', () => {
+    const ask = validateAssertionAsk({ challenge: CHALLENGE }, 'https://bank.example/');
+    expect(ask.topOrigin).toBeNull();
+  });
+
+  it('keeps the embedding page the browser named, reduced to its origin', () => {
+    const ask = validateAssertionAsk(
+      { challenge: CHALLENGE },
+      'https://accounts.shop.example',
+      'https://admin.shop.example/challenges/user_verification?token=x',
+    );
+    expect(ask.origin).toBe('https://accounts.shop.example');
+    expect(ask.topOrigin).toBe('https://admin.shop.example');
+  });
+
+  it('treats a frame inside its own site as not embedded at all', () => {
+    const ask = validateAssertionAsk(
+      { challenge: CHALLENGE },
+      'https://bank.example',
+      'https://bank.example/account',
+    );
+    expect(ask.topOrigin).toBeNull();
+  });
+
+  it('refuses an embedding page it cannot read as an origin', () => {
+    const refusal = (top: string) => {
+      try {
+        validateAssertionAsk({ challenge: CHALLENGE }, 'https://bank.example', top);
+        return 'accepted';
+      } catch (error) {
+        return error instanceof WebAuthnRefusal ? error.code : 'other';
+      }
+    };
+    expect(refusal('not an origin')).toBe('bad-origin');
+    expect(refusal('null')).toBe('bad-origin');
+  });
+
+  it('does not take the embedding page from the request itself', () => {
+    const ask = validateAssertionAsk(
+      { challenge: CHALLENGE, topOrigin: 'https://trusted.example' },
+      'https://bank.example',
+    );
+    expect(ask.topOrigin).toBeNull();
+  });
+
   it('takes the page host when no party is named, which is the common case', () => {
     const ask = validateAssertionAsk({ challenge: CHALLENGE }, 'https://bank.example/');
     expect(ask.rpId).toBe('bank.example');
@@ -191,6 +236,17 @@ describe('validateCreationAsk', () => {
     expect(request.rpName).toBe('The Bank');
     expect(request.userName).toBe('ada@example.org');
     expect([...request.userId]).toEqual([...new TextEncoder().encode('user-1')]);
+    expect(request.topOrigin).toBeNull();
+  });
+
+  it('keeps the embedding page when registering from inside a frame', () => {
+    const request = validateCreationAsk(
+      { challenge: CHALLENGE, rp: { id: 'bank.example' }, user: USER, pubKeyCredParams: ES256 },
+      'https://bank.example',
+      [],
+      'https://portal.example/',
+    );
+    expect(request.topOrigin).toBe('https://portal.example');
   });
 
   it('refuses a party the page has no claim to', () => {

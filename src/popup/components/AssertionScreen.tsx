@@ -25,6 +25,7 @@ export interface AssertionChoice {
 export function AssertionScreen({
   ceremony,
   origin,
+  topOrigin,
   siteName,
   choices,
   chosen,
@@ -41,6 +42,8 @@ export function AssertionScreen({
   ceremony: 'get' | 'create';
   /** The site asking, as the browser reported it — never as the page said. */
   origin: string;
+  /** The page it is embedded in, when that is another site; `null` otherwise. */
+  topOrigin: string | null;
   /** What the site calls itself, shown only when creating. */
   siteName: string;
   choices: readonly AssertionChoice[];
@@ -71,6 +74,10 @@ export function AssertionScreen({
         <p class="assertion-origin">
           {creating ? t('registrationAsks', origin, siteName) : t('assertionAsks', origin)}
         </p>
+        {/* Framed by another site: said, because the user sees the outer
+            page's address bar, not the frame's, and the two must agree with
+            what they expect. */}
+        {topOrigin !== null && <p class="assertion-origin">{t('assertionEmbedded', topOrigin)}</p>}
 
         {choices.length === 0 && !creating ? (
           <p class="empty">{t('assertionNone')}</p>

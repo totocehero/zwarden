@@ -53,6 +53,12 @@ export interface AssertionRequest {
   readonly rpId: string;
   /** The page's origin, exactly as the browser saw it. */
   readonly origin: string;
+  /**
+   * The top page's origin when the page is a frame inside another site, or
+   * `null`/absent when it is not. Named in `clientDataJSON` so the relying
+   * party can judge the embedding, as the specification has it.
+   */
+  readonly topOrigin?: string | null;
   /** The challenge, raw bytes. */
   readonly challenge: Uint8Array;
   /** `true` once the user has been verified — a master password counts. */
@@ -82,6 +88,8 @@ export interface Assertion {
 export interface CreationRequest {
   readonly rpId: string;
   readonly origin: string;
+  /** The top page's origin when created from a frame inside another site. */
+  readonly topOrigin?: string | null;
   readonly challenge: Uint8Array;
   /** The account at the site: its opaque handle and its display name. */
   readonly userId: Uint8Array;
@@ -224,20 +232,38 @@ export function selectCredentials<T extends { readonly credentialId: string; rea
  * relying party hashes these exact bytes, so the key order and the spacing are
  * part of the contract. An object literal would leave that to the engine.
  *
+ * `crossOrigin` is true, and `topOrigin` named, only when the page is a frame
+ * inside another site's page: a relying party that lets itself be embedded
+ * reads `topOrigin` to decide by whom, and one that does not refuses on
+ * `crossOrigin`. Claiming false for a framed sign-in would be lying to the
+ * site about where its user is.
+ *
  * @param challenge The challenge, raw bytes.
  * @param origin The page's origin.
  * @param type `webauthn.get` for an assertion.
+ * @param topOrigin The top page's origin when the page is framed by another
+ *   site; `null` otherwise.
  */
 export function buildClientData(
   challenge: Uint8Array,
   origin: string,
   type = 'webauthn.get',
+  topOrigin: string | null = null,
 ): string {
+  if (topOrigin === null) {
+    return JSON.stringify({
+      type,
+      challenge: toBase64Url(challenge),
+      origin,
+      crossOrigin: false,
+    });
+  }
   return JSON.stringify({
     type,
     challenge: toBase64Url(challenge),
     origin,
-    crossOrigin: false,
+    crossOrigin: true,
+    topOrigin,
   });
 }
 
@@ -374,7 +400,12 @@ export async function createCredential(request: CreationRequest): Promise<Create
     // same sixteen bytes.
     credentialId: toBase64Url(credentialId),
     storedCredentialId: credentialUuid,
-    clientDataJSON: buildClientData(request.challenge, request.origin, 'webauthn.create'),
+    clientDataJSON: buildClientData(
+      request.challenge,
+      request.origin,
+      'webauthn.create',
+      request.topOrigin ?? null,
+    ),
     attestationObject: encodeCbor(
       new Map<string, CborValue>([
         ['fmt', 'none'],
@@ -460,7 +491,12 @@ export async function signAssertion(
   credential: PasskeyCredential,
   request: AssertionRequest,
 ): Promise<Assertion> {
-  const clientDataJSON = buildClientData(request.challenge, request.origin);
+  const clientDataJSON = buildClientData(
+    request.challenge,
+    request.origin,
+    'webauthn.get',
+    request.topOrigin ?? null,
+  );
   const authenticatorData = await buildAuthenticatorData(
     request.rpId,
     request.userVerified,

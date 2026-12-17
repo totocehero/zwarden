@@ -35,6 +35,7 @@ import {
   type CipherOverview,
   buildCipherCreatePayload,
   buildCipherUpdatePayload,
+  countPasskeys,
   countTypes,
   decryptCipherDetails,
   decryptCipherList,
@@ -1385,6 +1386,24 @@ describe('rewriting preserves what it does not edit', () => {
  * appear with true counts while the names are still being decrypted, rather
  * than landing afterwards and moving the controls under the cursor.
  */
+describe('countPasskeys', () => {
+  it('counts the items whose login carries a passkey, in either casing', () => {
+    expect(
+      countPasskeys([
+        { id: 'a', type: 1, login: { fido2Credentials: [{}] } },
+        { Id: 'b', Type: 1, Login: { Fido2Credentials: [{}, {}] } },
+        { id: 'c', type: 1, login: { fido2Credentials: [] } },
+        { id: 'd', type: 1, login: {} },
+        { id: 'e', type: 2 },
+      ] as unknown as CipherResponse[]),
+    ).toBe(2);
+  });
+
+  it('gives zero for an empty vault', () => {
+    expect(countPasskeys([])).toBe(0);
+  });
+});
+
 describe('countTypes', () => {
   it('counts each type', () => {
     const counts = countTypes([

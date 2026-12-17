@@ -431,6 +431,24 @@ export function countTypes(ciphers: readonly CipherResponse[]): ReadonlyMap<numb
 }
 
 /**
+ * How many items carry a passkey, read from the raw sync.
+ *
+ * Like `countTypes`, before any decryption: whether `fido2Credentials` is
+ * empty is in clear, only its contents are encrypted. The same fact
+ * `hasPasskey` reports per item, counted once for the filter chip.
+ */
+export function countPasskeys(ciphers: readonly CipherResponse[]): number {
+  let total = 0;
+  for (const cipher of ciphers) {
+    const login = readField<unknown>(cipher, 'login');
+    if ((readField<readonly unknown[]>(login, 'fido2Credentials') ?? []).length > 0) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+/**
  * Decrypts an item's list view.
  *
  * Never rejects: an item whose own key is unreadable yields a view with `null`

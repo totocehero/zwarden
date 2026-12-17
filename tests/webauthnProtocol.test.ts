@@ -49,6 +49,20 @@ describe('the hook and the bridge', () => {
     expect(bridge).toContain('event.source !== window');
   });
 
+  it('the hook runs in every frame, and the bridge with it', () => {
+    // A sign-in verified inside an iframe of the site's identity host is the
+    // ordinary case at Shopify; a hook in the top page alone never sees it.
+    const worker = readFileSync(fileURLToPath(new URL('../src/background/main.ts', import.meta.url)), 'utf8');
+    const passkeyScripts = worker.slice(worker.indexOf('PASSKEY_HOOK_ID,'), worker.indexOf('const refused'));
+    expect(passkeyScripts.match(/allFrames: true/g)).toHaveLength(2);
+    expect(passkeyScripts).not.toContain('allFrames: false');
+  });
+
+  it('the hook leaves a frame the embedder did not allow WebAuthn to the browser', () => {
+    expect(hook).toContain("featureAllowed('publickey-credentials-get')");
+    expect(hook).toContain("featureAllowed('publickey-credentials-create')");
+  });
+
   it('both address their replies to the page origin, never to a wildcard', () => {
     // `postMessage(..., '*')` would put an assertion on any listener's doorstep.
     expect(hook).toContain('window.location.origin');

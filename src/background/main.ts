@@ -595,9 +595,14 @@ async function applyPasskeyRegistration(): Promise<void> {
       // answered over plain HTTP is a signature handed to whoever is on the
       // wire — `validateAssertionAsk` refuses it too, one layer down.
       matches: ['https://*/*'],
-      // Main frame only, as §4 has it for the detector: a sign-in inside an
-      // iframe is not intercepted, and the browser handles it.
-      allFrames: false,
+      // Every frame, unlike the detector (§4). Sites verify an account inside
+      // an iframe served from their identity host — Shopify's admin embeds
+      // `accounts.shopify.com` for exactly this — and a hook in the top page
+      // alone never sees that call: the browser takes it, finds nothing, and
+      // the user is told their passkey does not exist. The frame's origin is
+      // what the worker reads off the sender, so the rule stays the same;
+      // only the top page's origin is added, for `clientDataJSON` to name.
+      allFrames: true,
       runAt: 'document_start',
       persistAcrossSessions: true,
     },
@@ -606,7 +611,7 @@ async function applyPasskeyRegistration(): Promise<void> {
       js: ['webauthnBridge.js'],
       world: 'ISOLATED',
       matches: ['https://*/*'],
-      allFrames: false,
+      allFrames: true,
       runAt: 'document_start',
       persistAcrossSessions: true,
     },
@@ -694,6 +699,18 @@ async function onAssertionRequest(
     return;
   }
 
+  // Where the asker sits. A frame asking from inside another site must have
+  // its `clientDataJSON` say so and name the top page, which the relying
+  // party may check. Read off the sender, like the origin: a page that could
+  // name its own embedder could claim to sit inside a page the site trusts.
+  const topOrigin = embeddingOrigin(sender, origin);
+  if (topOrigin === undefined) {
+    // A frame whose top page cannot be named is a ceremony this cannot
+    // describe truthfully, and the browser can.
+    port.postMessage({ result: null });
+    return;
+  }
+
   // Is this party the page's to ask about at all? Settled **before** the vault
   // is consulted, because the answer below is observable from the page: an
   // instant decline says "nothing for that party", a hold says the opposite.
@@ -731,14 +748,20 @@ async function onAssertionRequest(
     port.postMessage({ result: null });
     return;
   }
-  console.debug('[zwarden] holding a', ceremony, 'ceremony for', origin);
+  console.debug(
+    '[zwarden] holding a',
+    ceremony,
+    'ceremony for',
+    origin,
+    topOrigin === null ? '' : `(inside ${topOrigin})`,
+  );
 
   const id = crypto.randomUUID();
   waitingPages.set(id, port);
   port.onDisconnect.addListener(() => void forgetAssertion(id));
 
   await chrome.storage.session.set({
-    [PENDING_ASSERTION_KEY]: { id, ceremony, origin, options, askedAt: Date.now() },
+    [PENDING_ASSERTION_KEY]: { id, ceremony, origin, topOrigin, options, askedAt: Date.now() },
   });
   // Its own badge, not the save proposal's. They were the same mark, and an
   // "alert appeared" then meant either — which is how a ceremony that never
@@ -777,6 +800,35 @@ async function forgetAssertion(id: string): Promise<void> {
     await chrome.storage.session.remove(PENDING_ASSERTION_KEY);
   }
   await setBadge(null);
+}
+
+/**
+ * The top page's origin, when a frame is asking from inside another site.
+ *
+ * `null` for the top page itself, or a frame whose top page shares its origin:
+ * WebAuthn calls that same-origin, and the specification has `crossOrigin`
+ * false for it. `undefined` when the asker is a frame and the top page cannot
+ * be read — which, with host permission on every https page, should not
+ * happen, and is refused rather than guessed when it does.
+ *
+ * **A limit, named:** the specification counts a frame as cross-origin if
+ * *any* ancestor differs, and only the top page is known here. A frame on
+ * `a.example` inside a frame on `b.example` inside a page on `a.example` is
+ * reported as same-origin. Both parties would have to be colluding for it to
+ * matter, and it is written down rather than discovered.
+ */
+function embeddingOrigin(
+  sender: chrome.runtime.MessageSender | undefined,
+  origin: string,
+): string | null | undefined {
+  if (sender === undefined || (sender.frameId ?? 0) === 0) {
+    return null;
+  }
+  const top = sender.tab?.url === undefined ? null : originOf(sender.tab.url);
+  if (top === null) {
+    return undefined;
+  }
+  return top === origin ? null : top;
 }
 
 /** The origin of a URL, or `null` if it has none worth having. */

@@ -282,6 +282,33 @@ Object.defineProperty(window, 'zwardenPasskeyHook', {
 console.debug('[zwarden] passkey hook installed on', window.location.origin);
 
 const credentials = navigator.credentials;
+
+/**
+ * Whether this frame is allowed the WebAuthn feature at all.
+ *
+ * Now that the hook runs in every frame, this is a check the browser used to
+ * make for us: an iframe may call WebAuthn only if its embedder delegated
+ * `publickey-credentials-get` (or `-create`) in the frame's `allow`
+ * attribute, and a hook that answered regardless would hand an embedded
+ * third party a power the page never granted it. Where the browser exposes
+ * the policy it is asked; where it does not (Firefox), the call is handed to
+ * the browser untouched, which enforces it itself.
+ */
+function featureAllowed(feature: string): boolean {
+  type Policy = { allowsFeature(name: string): boolean };
+  const doc = document as Document & { permissionsPolicy?: Policy; featurePolicy?: Policy };
+  const policy = doc.permissionsPolicy ?? doc.featurePolicy;
+  // No policy object to ask: the top page is always allowed, and a frame is
+  // left to the browser, which knows.
+  if (policy === undefined) {
+    return window === window.top;
+  }
+  try {
+    return policy.allowsFeature(feature);
+  } catch {
+    return window === window.top;
+  }
+}
 const originalGet = credentials.get.bind(credentials);
 const originalCreate = credentials.create.bind(credentials);
 
@@ -309,6 +336,10 @@ credentials.get = async function get(
     console.debug('[zwarden] passing a', options.mediation, 'request to the browser');
     return originalGet(options);
   }
+  if (!featureAllowed('publickey-credentials-get')) {
+    console.debug('[zwarden] this frame is not allowed WebAuthn; leaving it to the browser');
+    return originalGet(options);
+  }
   // One line per WebAuthn call, which is a rare event — not noise, and it is
   // the only way to tell "the hook never ran" from "the hook declined" without
   // guessing from a screenshot. The whole chain logs the same way.
@@ -333,6 +364,10 @@ credentials.create = async function create(
 ): Promise<Credential | null> {
   if (options?.publicKey === undefined) {
     console.debug('[zwarden] credentials.create called, but not for WebAuthn');
+    return originalCreate(options);
+  }
+  if (!featureAllowed('publickey-credentials-create')) {
+    console.debug('[zwarden] this frame is not allowed WebAuthn; leaving it to the browser');
     return originalCreate(options);
   }
   console.debug('[zwarden] intercepted credentials.create', { rp: options.publicKey.rp?.id });

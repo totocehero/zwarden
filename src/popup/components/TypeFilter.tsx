@@ -17,6 +17,13 @@
  *   that is absent is one more thing to read past;
  * - **the bar disappears below two types.** A vault of logins alone would get a
  *   row of controls whose every state shows the same list.
+ *
+ * One chip is not a type: **passkeys**. "Which of my logins has a passkey" is
+ * asked for a reason — to find the one a site cannot see, to clean up after a
+ * re-enrolment — and nothing in a name says it. It narrows *within* the types
+ * selected, and is offered only when the vault holds at least one. With it, a
+ * vault of logins alone does get a bar: "All" and "Passkeys" show different
+ * lists.
  */
 
 import { t } from '@shared/i18n.js';
@@ -64,28 +71,50 @@ export function toggleType(selected: ReadonlySet<number>, type: number): Readonl
   return next;
 }
 
+/**
+ * Whether the bar has anything worth showing.
+ *
+ * @param counts How many items of each type the vault holds.
+ * @param passkeys How many items carry a passkey.
+ */
+export function showsBar(counts: ReadonlyMap<number, number>, passkeys: number): boolean {
+  return chipsToShow(counts).length > 0 || passkeys > 0;
+}
+
 export function TypeFilter({
   counts,
   selected,
   onSelect,
+  passkeys = 0,
+  passkeysOnly = false,
+  onPasskeysOnly = () => undefined,
 }: {
   /** How many items of each type the vault holds. Absent types are not listed. */
   counts: ReadonlyMap<number, number>;
   /** The types shown. Empty means every type. */
   selected: ReadonlySet<number>;
   onSelect: (types: ReadonlySet<number>) => void;
+  /** How many items carry a passkey. Zero hides the chip. */
+  passkeys?: number;
+  /** Whether the list is narrowed to items with a passkey. */
+  passkeysOnly?: boolean;
+  onPasskeysOnly?: (on: boolean) => void;
 }) {
   const present = chipsToShow(counts);
-  if (present.length === 0) {
+  if (!showsBar(counts, passkeys)) {
     return null;
   }
+  const passkeyLabel = t('filterPasskeys');
 
   return (
     <div class="type-filter">
       <button
-        class={`chip chip-type-filter${selected.size === 0 ? ' chip-on' : ''}`}
+        class={`chip chip-type-filter${selected.size === 0 && !passkeysOnly ? ' chip-on' : ''}`}
         title={t('filterShowAll')}
-        onClick={() => onSelect(new Set())}
+        onClick={() => {
+          onSelect(new Set());
+          onPasskeysOnly(false);
+        }}
       >
         {t('filterAll')}
       </button>
@@ -105,6 +134,15 @@ export function TypeFilter({
           </button>
         );
       })}
+      {passkeys > 0 && (
+        <button
+          class={`chip chip-type-filter${passkeysOnly ? ' chip-on' : ''}`}
+          title={passkeysOnly ? t('filterHideType', passkeyLabel) : t('filterShowType', passkeyLabel)}
+          onClick={() => onPasskeysOnly(!passkeysOnly)}
+        >
+          {t('filterCount', passkeyLabel, String(passkeys))}
+        </button>
+      )}
     </div>
   );
 }

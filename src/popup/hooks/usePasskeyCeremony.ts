@@ -158,6 +158,7 @@ async function pickUpAssertion(open: CeremonyVault): Promise<void> {
         pending.options,
         pending.origin,
         views.map((view) => view.credentialId),
+        pending.topOrigin,
       );
       setAssertion({
         kind: 'create',
@@ -184,7 +185,7 @@ async function pickUpAssertion(open: CeremonyVault): Promise<void> {
 
   let ask: AssertionAsk;
   try {
-    ask = validateAssertionAsk(pending.options, pending.origin);
+    ask = validateAssertionAsk(pending.options, pending.origin, pending.topOrigin);
   } catch (error) {
     // Refused outright, and the page is told nothing beyond "we have
     // nothing" — it falls back to the browser.
@@ -322,6 +323,7 @@ async function onCreatePasskey(): Promise<void> {
     const created = await createCredential({
       rpId: ask.rpId,
       origin: ask.origin,
+      topOrigin: ask.topOrigin,
       challenge: ask.challenge,
       userId: ask.userId,
       userName: ask.userName,

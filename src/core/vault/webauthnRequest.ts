@@ -49,6 +49,8 @@ const ES256_ALGORITHM = -7;
 export interface AssertionAsk {
   readonly rpId: string;
   readonly origin: string;
+  /** The top page's origin when asked from a frame inside another site. */
+  readonly topOrigin: string | null;
   readonly challenge: Uint8Array;
   /** Credential ids the site will accept, base64url. Empty means any. */
   readonly allowCredentials: readonly string[];
@@ -62,6 +64,8 @@ export interface CreationAsk {
   /** What the site calls itself, for the confirmation screen. */
   readonly rpName: string;
   readonly origin: string;
+  /** The top page's origin when asked from a frame inside another site. */
+  readonly topOrigin: string | null;
   readonly challenge: Uint8Array;
   /** The account at the site: an opaque handle it will hand back. */
   readonly userId: Uint8Array;
@@ -189,6 +193,8 @@ function decodeBinary(value: unknown): Uint8Array | null {
  *   across the world boundary — so every binary field arrives as base64url.
  * @param origin The page's origin, taken from the browser and **never** from
  *   the page: a value the page supplies is a value the page chooses.
+ * @param topOrigin The top page's origin when the asker is a frame inside
+ *   another site, from the browser likewise; `null` otherwise.
  * @returns The validated request.
  * @throws {WebAuthnRefusal} If the origin is unusable, the relying party is not
  *   the page's to claim, or the request is malformed.
@@ -196,6 +202,7 @@ function decodeBinary(value: unknown): Uint8Array | null {
 export function validateAssertionAsk(
   options: Record<string, unknown>,
   origin: string,
+  topOrigin: string | null = null,
 ): AssertionAsk {
   let host: string;
   let parsed: URL;
@@ -210,6 +217,7 @@ export function validateAssertionAsk(
   if (parsed.protocol !== 'https:') {
     throw new WebAuthnRefusal('bad-origin');
   }
+  const embedder = normaliseTopOrigin(topOrigin, parsed.origin);
 
   const challenge = decodeBinary(options['challenge']);
   if (challenge === null || challenge.length === 0) {
@@ -232,6 +240,7 @@ export function validateAssertionAsk(
   return {
     rpId,
     origin: parsed.origin,
+    topOrigin: embedder,
     challenge,
     allowCredentials: allowed,
     requiresVerification: options['userVerification'] === 'required',
@@ -255,6 +264,8 @@ export function validateAssertionAsk(
  * @param options The `publicKey` options the page passed, serialised.
  * @param origin The page's origin, from the browser and never from the page.
  * @param existing Credential ids the vault already holds for this site.
+ * @param topOrigin The top page's origin when the asker is a frame inside
+ *   another site; `null` otherwise.
  * @throws {WebAuthnRefusal} Origin unusable, relying party not the page's to
  *   claim, request malformed, or nothing we can serve.
  */
@@ -262,6 +273,7 @@ export function validateCreationAsk(
   options: Record<string, unknown>,
   origin: string,
   existing: readonly string[] = [],
+  topOrigin: string | null = null,
 ): CreationAsk {
   let parsed: URL;
   try {
@@ -273,6 +285,7 @@ export function validateCreationAsk(
     throw new WebAuthnRefusal('bad-origin');
   }
   const host = parsed.hostname.toLowerCase();
+  const embedder = normaliseTopOrigin(topOrigin, parsed.origin);
 
   const challenge = decodeBinary(options['challenge']);
   if (challenge === null || challenge.length === 0) {
@@ -320,6 +333,7 @@ export function validateCreationAsk(
     rpId,
     rpName: typeof rp['name'] === 'string' && rp['name'] !== '' ? rp['name'] : rpId,
     origin: parsed.origin,
+    topOrigin: embedder,
     challenge,
     userId,
     userName: typeof user['name'] === 'string' ? user['name'] : '',
@@ -329,6 +343,29 @@ export function validateCreationAsk(
     // created without verification is one the site may later refuse.
     requiresVerification: selection['userVerification'] !== 'discouraged',
   };
+}
+
+/**
+ * The embedding page's origin, cleaned, or `null` when there is none to name.
+ *
+ * Only the browser's own words are accepted: a value that is not an origin, or
+ * that is the asker's own origin spelled differently, refuses or collapses. A
+ * frame inside a page of its own origin is not cross-origin to WebAuthn.
+ */
+function normaliseTopOrigin(topOrigin: string | null, origin: string): string | null {
+  if (topOrigin === null || topOrigin === '') {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(topOrigin);
+  } catch {
+    throw new WebAuthnRefusal('bad-origin');
+  }
+  if (parsed.origin === 'null') {
+    throw new WebAuthnRefusal('bad-origin');
+  }
+  return parsed.origin === origin ? null : parsed.origin;
 }
 
 /**

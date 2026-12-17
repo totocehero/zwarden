@@ -85,6 +85,7 @@ import {
   type PasskeyView,
   buildCipherCreatePayload,
   buildCipherUpdatePayload,
+  countPasskeys,
   countTypes,
   decideProposal,
   decryptCipherDetails,
@@ -343,6 +344,8 @@ function App() {
    * visible reason, and the cost of setting it again is one click.
    */
   const [typeFilter, setTypeFilter] = useState<ReadonlySet<number>>(new Set());
+  /** Narrowed to items carrying a passkey. Not persisted, for the same reason. */
+  const [passkeyFilter, setPasskeyFilter] = useState(false);
   /**
    * Item count per type, read from the raw sync before anything is decrypted.
    *
@@ -351,6 +354,8 @@ function App() {
    * cursor already on its way.
    */
   const [rawCounts, setRawCounts] = useState<ReadonlyMap<number, number>>(new Map());
+  /** How many items carry a passkey, from the same raw sync. */
+  const [rawPasskeys, setRawPasskeys] = useState(0);
   /**
    * Writes made while the server was unreachable: how many are waiting, and how
    * many could not be applied because the item changed elsewhere.
@@ -534,6 +539,7 @@ function App() {
     // Before decrypting: the types are in clear, so the filter can be drawn
     // while the names are still being worked through.
     setRawCounts(countTypes(stored.cachedSync.ciphers ?? []));
+    setRawPasskeys(countPasskeys(stored.cachedSync.ciphers ?? []));
     try {
       await showVault(stored.cachedSync, userKey, false);
       setInitializing(false);
@@ -654,6 +660,7 @@ function App() {
     // Counted from the raw items: `type` is not encrypted, so the filter is
     // right from the first frame and never has to be revised.
     setRawCounts(countTypes(ciphers));
+    setRawPasskeys(countPasskeys(ciphers));
 
     const raw = new Map<string, CipherResponse>();
     for (const cipher of ciphers) {
@@ -1627,7 +1634,14 @@ function App() {
           actions={menuActions(false)}
         />
         <main>
-          <TypeFilter counts={rawCounts} selected={typeFilter} onSelect={setTypeFilter} />
+          <TypeFilter
+            counts={rawCounts}
+            selected={typeFilter}
+            onSelect={setTypeFilter}
+            passkeys={rawPasskeys}
+            passkeysOnly={passkeyFilter}
+            onPasskeysOnly={setPasskeyFilter}
+          />
           <input
             class="search"
             type="search"
@@ -1708,6 +1722,7 @@ function App() {
       <AssertionScreen
         ceremony={pending.kind}
         origin={pending.ask.origin}
+        topOrigin={pending.ask.topOrigin}
         siteName={pending.kind === 'create' ? pending.ask.rpName : pending.ask.rpId}
         choices={pending.choices}
         chosen={ceremony.choice}
@@ -1786,9 +1801,10 @@ function App() {
       vault.items.filter(
         (i) =>
           (typeFilter.size === 0 || typeFilter.has(i.type)) &&
+          (!passkeyFilter || i.hasPasskey) &&
           (needle === '' || matchesNeedle(i, needle, vault.labels)),
       ),
-    [vault.items, vault.labels, needle, typeFilter],
+    [vault.items, vault.labels, needle, typeFilter, passkeyFilter],
   );
   // The page's items first, under a heading, then the rest under another —
   // one list, one scroll. A single heading would be noise: with nothing
@@ -1884,7 +1900,14 @@ function App() {
         {/* The same counts the loading screen showed, from the same source:
             `type` is not encrypted, so they were right before a single field
             was read and there is nothing to revise. */}
-        <TypeFilter counts={rawCounts} selected={typeFilter} onSelect={setTypeFilter} />
+        <TypeFilter
+          counts={rawCounts}
+          selected={typeFilter}
+          onSelect={setTypeFilter}
+          passkeys={rawPasskeys}
+          passkeysOnly={passkeyFilter}
+          onPasskeysOnly={setPasskeyFilter}
+        />
         <input
           class="search"
           type="search"

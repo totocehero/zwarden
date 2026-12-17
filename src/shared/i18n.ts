@@ -151,6 +151,7 @@ export const MESSAGE_KEYS = [
   'filterHideType',
   'filterShowAll',
   'filterCount',
+  'filterPasskeys',
 
   // Item types and creation
   'newItem',
@@ -240,6 +241,7 @@ export const MESSAGE_KEYS = [
   'settingsPasskeyTraces',
   'assertionTitle',
   'assertionAsks',
+  'assertionEmbedded',
   'assertionChoose',
   'assertionNone',
   'assertionVerify',

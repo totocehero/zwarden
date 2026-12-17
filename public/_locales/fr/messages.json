@@ -236,6 +236,9 @@
   "filterCount": {
     "message": "$1 ($2)"
   },
+  "filterPasskeys": {
+    "message": "Passkeys"
+  },
   "newItem": {
     "message": "Nouveau"
   },
@@ -460,6 +463,9 @@
   },
   "assertionAsks": {
     "message": "$1 vous demande de vous connecter."
+  },
+  "assertionEmbedded": {
+    "message": "Dans un cadre de la page $1."
   },
   "assertionChoose": {
     "message": "Passkey à utiliser"

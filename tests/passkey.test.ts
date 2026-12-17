@@ -245,6 +245,41 @@ describe('buildClientData', () => {
       '{"type":"webauthn.get","challenge":"AQ","origin":"https://example.org","crossOrigin":false}',
     );
   });
+
+  it('names the embedding page when the sign-in happens inside a frame', () => {
+    // Shopify verifies an account from admin.shopify.com inside an iframe of
+    // accounts.shopify.com: the site is told, as the specification has it.
+    expect(
+      buildClientData(
+        new Uint8Array([1]),
+        'https://accounts.shopify.com',
+        'webauthn.get',
+        'https://admin.shopify.com',
+      ),
+    ).toBe(
+      '{"type":"webauthn.get","challenge":"AQ","origin":"https://accounts.shopify.com","crossOrigin":true,"topOrigin":"https://admin.shopify.com"}',
+    );
+  });
+
+  it('signs a framed request with the embedding page in the client data', async () => {
+    const assertion = await signAssertion(credential, {
+      rpId: 'example.org',
+      origin: 'https://example.org',
+      topOrigin: 'https://embedder.example',
+      challenge: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+      userVerified: true,
+    });
+    const data = JSON.parse(assertion.clientDataJSON);
+    expect(data.crossOrigin).toBe(true);
+    expect(data.topOrigin).toBe('https://embedder.example');
+    expect(
+      await verifyLikeARelyingParty(
+        assertion.authenticatorData,
+        assertion.clientDataJSON,
+        assertion.signature,
+      ),
+    ).toBe(true);
+  });
 });
 
 /**

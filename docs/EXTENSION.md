@@ -300,8 +300,11 @@ more), an update, or a creation.
   candidate whose value is exactly the password is now ruled out, as is a field
   the site announces as a password.
 
-Known limits: main frame only, and sign-ins with neither a `<form>` nor an
-identifiable button escape the detector. A missed credential is recovered by
+Known limits: main frame only (the passkey hook, unlike the detector, runs in
+every frame: sites verify an account inside an iframe served from their
+identity host, Shopify's admin embedding `accounts.shopify.com` for one, and a
+hook in the top page alone never sees that call), and sign-ins with neither a
+`<form>` nor an identifiable button escape the detector. A missed credential is recovered by
 hand; a credential captured in error costs only a "Dismiss".
 
 ## 4 ter. Keyboard shortcuts — parity with the official extension

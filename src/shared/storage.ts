@@ -1170,6 +1170,12 @@ export interface PendingAssertion {
    * Everything that stops one site asking for another's passkey rests on this.
    */
   readonly origin: string;
+  /**
+   * The top page's origin when the asker is a frame inside another site, as
+   * the browser reported it; `null` when it is the top page or shares its
+   * origin. Goes into `clientDataJSON` as `topOrigin`, with `crossOrigin` true.
+   */
+  readonly topOrigin: string | null;
   /** The `publicKey` options the page passed, serialised. Untrusted. */
   readonly options: Record<string, unknown>;
   readonly askedAt: number;
@@ -1195,6 +1201,7 @@ export async function loadPendingAssertion(): Promise<PendingAssertion | null> {
     id: value.id,
     ceremony: value.ceremony === 'create' ? 'create' : 'get',
     origin: value.origin,
+    topOrigin: typeof value.topOrigin === 'string' ? value.topOrigin : null,
     options: value.options,
     askedAt: typeof value.askedAt === 'number' ? value.askedAt : 0,
   };

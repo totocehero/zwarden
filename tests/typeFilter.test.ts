@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { chipsToShow, toggleType } from '../src/popup/components/TypeFilter.js';
+import { chipsToShow, showsBar, toggleType } from '../src/popup/components/TypeFilter.js';
 
 const counts = (entries: Record<number, number>): ReadonlyMap<number, number> =>
   new Map(Object.entries(entries).map(([type, n]) => [Number(type), n]));
@@ -35,6 +35,20 @@ describe('chipsToShow', () => {
   it('ignores a type it has no chip for', () => {
     // Type 6 does not exist today; it must not create a nameless chip.
     expect(chipsToShow(counts({ 1: 3, 6: 9 }))).toEqual([]);
+  });
+});
+
+describe('showsBar', () => {
+  it('shows nothing for a vault of one type and no passkey', () => {
+    expect(showsBar(counts({ 1: 40 }), 0)).toBe(false);
+  });
+
+  it('shows the bar for a single passkey, since "All" and "Passkeys" then differ', () => {
+    expect(showsBar(counts({ 1: 40 }), 1)).toBe(true);
+  });
+
+  it('shows the bar for two types, passkeys or not', () => {
+    expect(showsBar(counts({ 1: 1, 3: 1 }), 0)).toBe(true);
   });
 });
 
