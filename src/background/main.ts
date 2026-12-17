@@ -563,14 +563,21 @@ async function applyPasskeyRegistration(): Promise<void> {
     await savePasskeyHookStatus({ registered: false, error: null });
     return;
   }
-  if (existing.length === ids.length) {
+  // Registered, and in the shape this version wants. A registration persists
+  // across the extension being reloaded or updated, so a shape that changed —
+  // the hook moving from the top frame to every frame — would otherwise stay
+  // as the old version left it, for ever: 0.2.3 shipped the all-frames hook
+  // and every existing install kept running the main-frame one.
+  if (existing.length === ids.length && existing.every((script) => script.allFrames === true)) {
     await savePasskeyHookStatus({ registered: true, error: null });
     return;
   }
-  // Partially registered — one half there, the other not. Registering would be
-  // refused for the duplicate identifier and the missing half would stay
-  // missing, for ever and in silence. Clearing first is the only way out.
+  // Partially registered — one half there, the other not — or registered in
+  // an older shape. Registering would be refused for the duplicate identifier
+  // and the missing half would stay missing, for ever and in silence. Clearing
+  // first is the only way out.
   if (existing.length > 0) {
+    console.log('[zwarden] passkey scripts: re-registering, the registration is not current');
     await chrome.scripting.unregisterContentScripts({
       ids: existing.map((script) => script.id),
     });
